@@ -81,9 +81,12 @@ fn text(x: &V) -> Result<&str> {
     x.as_str().ok_or(Error::Plan)
 }
 fn number(x: &V) -> Result<usize> {
-    x.as_u64()
-        .and_then(|n| usize::try_from(n).ok())
-        .ok_or(Error::Progress)
+    let n = x.as_f64().ok_or(Error::Progress)?;
+    check(
+        n.fract() == 0. && (0.0..=9_007_199_254_740_991.0).contains(&n),
+        Error::Progress,
+    )?;
+    usize::try_from(n as u64).map_err(|_| Error::Progress)
 }
 fn same(x: &V, y: &V) -> bool {
     match (x, y) {
@@ -97,13 +100,12 @@ fn same(x: &V, y: &V) -> bool {
         _ => x == y,
     }
 }
-fn head(d: &Domain, h: &V) -> Result<()> {
+fn head(d: &Domain, h: &V) -> Result<V> {
     check(
         h.as_object().is_some_and(|o| o.len() == 3) && token(&h["scope"]) && token(&h["revision"]),
         Error::Head,
     )?;
-    snapshot(d, &h["items"])?;
-    Ok(())
+    Ok(json!({"scope":h["scope"],"revision":h["revision"],"items":snapshot(d,&h["items"])?}))
 }
 fn index(rows: &[V]) -> Result<HashMap<String, &V>> {
     rows.iter().map(|r| Ok((identity(&r["key"])?, r))).collect()
@@ -125,7 +127,7 @@ fn equal(a: &[V], b: &[V]) -> Result<bool> {
 }
 /// Determine inserts and conflicts without performing a write.
 pub fn plan(d: &Domain, raw: &V, target: &V) -> Result<V> {
-    head(d, target)?;
+    let target = head(d, target)?;
     let rows = snapshot(d, raw)?;
     let existing = index(list(&target["items"])?)?;
     let (mut keep, mut conflicts, mut create) = (vec![], vec![], vec![]);
@@ -182,11 +184,14 @@ pub fn plan(d: &Domain, raw: &V, target: &V) -> Result<V> {
         json!({"format":"fjell.transfer/1","domain":d.as_value(),"base":target,"source":rows,"create":create,"keep":keep,"conflicts":conflicts,"atomicFrom":atomic_from}),
     )
 }
-fn validated(p: &V) -> Result<Domain> {
+fn validated(p: &V) -> Result<(Domain, V)> {
     check(p["format"] == "fjell.transfer/1", Error::Plan)?;
     let d = domain(&p["domain"])?;
-    check(&plan(&d, &p["source"], &p["base"])? == p, Error::Plan)?;
-    Ok(d)
+    // Resume legacy plans that used integral JSON decimals. Always use the
+    // regenerated, validated plan for writes and receipt comparisons.
+    let checked = plan(&d, &p["source"], &p["base"])?;
+    check(same(&checked, p), Error::Plan)?;
+    Ok((d, checked))
 }
 fn expected(p: &V, n: usize) -> Result<Vec<V>> {
     let source = index(list(&p["source"])?)?;
@@ -208,22 +213,22 @@ fn resume(d: &Domain, p: &V, store: &impl Store, prior: Option<&V>) -> Result<V>
     let init = progress(p, text(&base["revision"])?, 0)?;
     let s = prior.unwrap_or(&init);
     let n = number(&s["count"])?;
+    let receipt = progress(p, s["revision"].as_str().ok_or(Error::Progress)?, n)?;
     check(
         token(&s["revision"])
             && (n <= number(&p["atomicFrom"])? || n == list(&p["create"])?.len())
-            && s == &progress(p, text(&s["revision"])?, n)?
+            && same(s, &receipt)
             && ((n == 0) == (s["revision"] == base["revision"])),
         Error::Progress,
     )?;
-    let h = store.read()?;
-    head(d, &h)?;
+    let h = head(d, &store.read()?)?;
     check(
         h["scope"] == base["scope"]
             && h["revision"] == s["revision"]
             && equal(list(&h["items"])?, &expected(p, n)?)?,
         Error::Stale,
     )?;
-    Ok(s.clone())
+    Ok(receipt)
 }
 fn commit(d: &Domain, p: &V, store: &mut impl Store, rev: &str, items: &[V]) -> Result<V> {
     let scope = text(&p["base"]["scope"])?;
@@ -233,8 +238,7 @@ fn commit(d: &Domain, p: &V, store: &mut impl Store, rev: &str, items: &[V]) -> 
         token(&json!(next)) && next != rev && p["base"]["revision"] != next,
         Error::Readback,
     )?;
-    let h = store.read()?;
-    head(d, &h)?;
+    let h = head(d, &store.read()?)?;
     check(
         h["scope"] == scope && h["revision"] == next && equal(list(&h["items"])?, items)?,
         Error::Readback,
@@ -243,7 +247,7 @@ fn commit(d: &Domain, p: &V, store: &mut impl Store, rev: &str, items: &[V]) -> 
 }
 /// Commit and read back one batch. Preserve its progress alongside the plan.
 pub fn advance(p: &V, store: &mut impl Store, prior: Option<&V>, limit: usize) -> Result<V> {
-    let d = validated(p)?;
+    let (d, ref p) = validated(p)?;
     check(
         limit > 0 && (limit as u128) <= 9_007_199_254_740_991,
         Error::Progress,
@@ -265,7 +269,7 @@ pub fn advance(p: &V, store: &mut impl Store, prior: Option<&V>, limit: usize) -
 }
 /// Restore exactly the initial snapshot, only at the revision we own.
 pub fn rollback(p: &V, store: &mut impl Store, prior: &V) -> Result<V> {
-    let d = validated(p)?;
+    let (d, ref p) = validated(p)?;
     let s = resume(&d, p, store, Some(prior))?;
     if s["count"] == 0 {
         return Ok(p["base"].clone());
@@ -279,8 +283,8 @@ pub fn rollback(p: &V, store: &mut impl Store, prior: &V) -> Result<V> {
     )
 }
 pub fn verify(p: &V, target: &V) -> Result<V> {
-    let d = validated(p)?;
-    head(&d, target)?;
+    let (d, ref p) = validated(p)?;
+    let target = head(&d, target)?;
     check(target["scope"] == p["base"]["scope"], Error::Stale)?;
     let mut want = index(list(&p["base"]["items"])?)?;
     want.extend(index(list(&p["source"])?)?);

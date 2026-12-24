@@ -144,3 +144,35 @@ fn cycles() {
     assert_eq!(s.read().unwrap()["items"], json!([]));
     assert_eq!(advance(&p, &mut s, None, 2).unwrap()["complete"], true);
 }
+
+#[test]
+fn resume_old_integral_plan() {
+    let d = domain(&read("ledger")).unwrap();
+    let mut store = MemoryStore::new("a", &[]);
+    let mut p = plan(&d, &read("ledger-items"), &store.read().unwrap()).unwrap();
+    assert!(matches!(
+        rollback(&p, &mut store, &V::Null),
+        Err(Error::Progress)
+    ));
+    let mut prior = advance(&p, &mut store, None, 1).unwrap();
+    p["source"][2]["key"]["pk"] = json!(-0.0);
+    p["source"][2]["amountMinor"] = json!(-1250.0);
+    p["atomicFrom"] = json!(p["atomicFrom"].as_f64().unwrap());
+    prior["count"] = json!(true);
+    assert!(matches!(
+        advance(&p, &mut store, Some(&prior), 10),
+        Err(Error::Progress)
+    ));
+    prior["count"] = json!(1.0);
+    let end = advance(&p, &mut store, Some(&prior), 10).unwrap();
+    let h = store.read().unwrap();
+    assert_eq!(verify(&p, &h).unwrap()["ok"], true);
+    let entry = h["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["key"]["kt"] == "entry" && r["key"]["pk"].as_f64() == Some(0.))
+        .unwrap();
+    assert_eq!(entry["amountMinor"], json!(-1250));
+    assert_eq!(rollback(&p, &mut store, &end).unwrap()["items"], json!([]));
+}

@@ -4,7 +4,7 @@ Move a closed set of Items between scoped stores. Preview exact inserts, keep
 matching records, stop on conflicting content, resume from a verified receipt,
 and roll back only if no one else has changed the destination.
 
-**Source preview** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/bridge) · [Python](https://github.com/fjellgrunn/python-bridge)
+**Source release 0.1.0** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/bridge) · [Python](https://github.com/fjellgrunn/python-bridge)
 
 ## Run locally
 
@@ -48,7 +48,10 @@ works without a native driver.
    before switching consumers. Never delete a source as a side effect.
 5. `rollback` restores the base under the same conditional write rule. An
    intervening writer, even one that wrote the same values, invalidates the
-   receipt. Rollback also advances the target revision.
+   receipt. Rollback needs a receipt, even for a plan with no creates.
+   Restoring changed data also advances the target revision. A verified
+   no-op leaves the revision alone. Integral JSON counts such as `1.0`
+   are accepted on resume. Strings, booleans and fractions are rejected.
 
 ## Adapter contract and limits
 
