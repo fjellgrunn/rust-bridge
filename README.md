@@ -1,4 +1,10 @@
+[![Fjell Item Bridge · Rust. Plan and verify data transfers.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-bridge.jpg)](https://getfjell.com/item-bridge.html?language=rust)
+
+[Field guide](https://getfjell.com/item-bridge.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-item-bridge) · [Connections](https://getfjell.com/architecture.html?language=rust#part-bridge) · [Playbook](https://github.com/fjellgrunn/rust-bridge/blob/da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+
 # Fjell Bridge · Rust
+
+> Plan a transfer between stores. Interrupt it after the first batch, resume, and compare complete records in both directions.
 
 Move a closed set of Items between scoped stores. Preview exact inserts, keep
 matching records, stop on conflicting content, resume from a verified receipt,
