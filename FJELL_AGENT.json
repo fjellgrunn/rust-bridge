@@ -1,0 +1,65 @@
+{
+  "format": "fjell.agent/1",
+  "id": "rust-bridge",
+  "title": "Transfer",
+  "role": "bridge",
+  "language": "rust",
+  "distribution": {
+    "name": "fjell-bridge",
+    "channel": "source",
+    "version": "0.1.0",
+    "entry": "AGENTS.md"
+  },
+  "decision": {
+    "when": "A transfer has at least three possible outcomes for each address. It can be absent, identical or occupied by different content.",
+    "skip": "Use a direct copy for a single disposable value if there is no existing destination state to reconcile.",
+    "boundary": "A receipt records checked progress. It cannot supply a cross-store transaction, freeze concurrent writers or authorize source deletion."
+  },
+  "integration": {
+    "surface": [
+      "plan",
+      "advance",
+      "verify",
+      "rollback",
+      "pack",
+      "unpack"
+    ],
+    "approach": "Implement the Store contract for a bounded transfer. Exercise the MemoryStore first. Persist a packed receipt at a successful boundary, resume and test a conflicting edit before rollback.",
+    "discovery": "Use Cargo.lock and cargo metadata to locate the selected crate source. Check the Git revision and active features, including transitive features."
+  },
+  "exercise": {
+    "task": "Plan against a closed source snapshot and an isolated destination. Apply a bounded step, retain its receipt and resume in a second process.",
+    "accept": "A new record appears once. A matching existing record is preserved. Verification shows the same complete identities and content.",
+    "reject": "Place a different amount at one destination address, then try a rollback after an independent edit. Stop at a conflict and preserve the outside edit.",
+    "report": "Report planned, kept, written and conflicting counts, receipt verification and which records a rollback is still allowed to change."
+  },
+  "evidence": {
+    "repository": "https://github.com/fjellgrunn/rust-bridge",
+    "revision": "da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461",
+    "referenceVersion": "0.1.0",
+    "path": "tests/transfer.rs",
+    "sha256": "17ee8aa57676e700b33c048dff15cf82cd1abb69bfd6a83412db5bd83967c730",
+    "url": "https://github.com/fjellgrunn/rust-bridge/blob/da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461/tests/transfer.rs",
+    "requirements": "Use Rust 1.89+ and the checked lockfile. Inspect feature flags and ignored cases. Test optional drivers independently.",
+    "sourceCommands": [
+      "cargo test --locked --test transfer"
+    ]
+  },
+  "related": [
+    "rust-contracts",
+    "rust-store-codec",
+    "rust-sync"
+  ],
+  "reading": {
+    "integration": "agent/use.md",
+    "test": "agent/verify.md",
+    "workflow": "agent/SKILL.md",
+    "api": "agent/api.md"
+  },
+  "permissions": {
+    "instructions": "advisory",
+    "externalWrites": false,
+    "productionData": false,
+    "exampleData": "synthetic"
+  }
+}
