@@ -1,14 +1,24 @@
-[![Fjell Item Bridge · Rust. Plan and verify data transfers.](https://raw.githubusercontent.com/fjellgrunn/.github/852d51c72c2be6148576036a765d66b113c54f45/art/rust-bridge.jpg)](https://getfjell.com/item-bridge.html?language=rust)
+# fjell-bridge · Rust
 
-[Field guide](https://getfjell.com/item-bridge.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-item-bridge) · [Connections](https://getfjell.com/architecture.html?language=rust#part-bridge) · [Playbook](https://github.com/fjellgrunn/rust-bridge/blob/da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461/docs/playbooks.md) · [For agents](https://getfjell.com/agents.html)
+Plan a snapshot transfer, advance one batch and verify the destination. A saved checkpoint records the progress needed for a retry or rollback.
 
-# Fjell Bridge · Rust
+[Source release 0.1.0](https://github.com/fjellgrunn/rust-bridge/tree/da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461) · [Tests](tests) · [Integration checks](docs/playbooks.md)
 
-> Plan a transfer between stores. Interrupt it after the first batch, resume, and compare complete records in both directions.
+## Resume a transfer
 
-Move a closed set of Items between scoped stores. Preview exact inserts, keep
-matching records, stop on conflicting content, resume from a verified receipt,
-and roll back only if no one else has changed the destination.
+Copy a bounded batch, save the checkpoint and retry from that point. Compare complete keys and values at the destination. Only undo writes that still match what the transfer wrote. Check application query results separately from record equality.
+
+**Public API** · `plan`, `advance`, `verify`, `rollback`, `pack`, `unpack`
+
+## Install in an application
+
+Use Rust 1.89 or later with Git. Add this line under `[dependencies]` in `Cargo.toml`.
+
+```toml
+fjell-bridge = { git = "https://github.com/fjellgrunn/rust-bridge", rev = "da60bc9d9f63d5e2fbe381dc55b13f2afc9cf461" }
+```
+
+[API reference](https://getfjell.com/item-bridge.html?language=rust) · [Diagram](https://getfjell.com/diagrams.html?language=rust#flow-item-bridge) · [Dependencies](https://getfjell.com/architecture.html?language=rust#part-bridge)
 
 **Source release 0.1.0** · [Specification](https://github.com/fjellgrunn/specification) · [Conformance](https://github.com/fjellgrunn/conformance) · [Playbook](docs/playbooks.md) · [Agent guide](AGENTS.md) · [TypeScript](https://github.com/fjellgrunn/bridge) · [Python](https://github.com/fjellgrunn/python-bridge)
 
@@ -36,7 +46,7 @@ SQLite is opt-in. `cargo run --locked --features sqlite --example catalog`
 uses the bundled SQLite driver. [The default example](examples/demo.rs)
 works without a native driver.
 
-## A transfer has two independent checks
+## Verify stored data and query results
 
 1. Read a single consistent, authorized source snapshot. Validate `domain` and
    the full owner and reference graph. `pack` nests Items by immediate owner.
@@ -87,7 +97,5 @@ stable iteration, while keys determine equality. See the [three-process
 relay](https://github.com/fjellgrunn/conformance/blob/main/relay.py).
 The resume programs take a trusted local journal on stdin and a disposable
 SQLite path. They never contact a production service.
-
-
 
 The synthetic Cup and Ledger records are adapted from [example-team](https://github.com/fjellgrunn/example-team/tree/785acd728d555d5a5e91841f5bb22b3ba64e72cc/fixtures) under Apache-2.0.
